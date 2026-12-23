@@ -24,9 +24,10 @@ fn borrow_mut(file: &Shared<Locked<File>>) -> impl DerefMut<Target = File> + '_ 
     return file.write().unwrap();
 }
 
+/// Functions that take a path.
 #[export_module]
-pub mod file_functions {
-    pub type SharedFile = Shared<Locked<File>>;
+pub mod file_path_functions {
+    use super::file_functions::SharedFile;
 
     /// Creates or opens a file for reading and writing.
     #[rhai_fn(return_raw)]
@@ -93,6 +94,33 @@ pub mod file_functions {
         open_file_with_opts(path, options)
     }
 
+    /// Remove a file at the given path.
+    ///
+    /// Throws an exception when:
+    /// - The path points to a directory.
+    /// - The file doesn't exist.
+    /// - The user lacks permissions to remove the file.
+    #[rhai_fn(return_raw)]
+    pub fn remove_file(path: PathBuf) -> Result<(), Box<EvalAltResult>> {
+        std::fs::remove_file(path).map_err(|e| e.to_string().into())
+    }
+
+    /// Helper function for `remove_file` that takes a string instead of `PathBuf`.
+    #[rhai_fn(return_raw)]
+    pub fn remove_file_str(
+        ctx: NativeCallContext,
+        path_raw: ImmutableString,
+    ) -> Result<(), Box<EvalAltResult>> {
+        let path = ctx.call_native_fn::<PathBuf>("path", (path_raw,))?;
+        std::fs::remove_file(path).map_err(|e| e.to_string().into())
+    }
+}
+
+/// Functions of an open file.
+#[export_module]
+pub mod file_functions {
+    pub type SharedFile = Shared<Locked<File>>;
+
     /// Resizes the file to the specified length.
     ///
     /// If `len` is less than the current file size, the file will be truncated.
@@ -119,27 +147,6 @@ pub mod file_functions {
     #[rhai_fn(global, return_raw)]
     pub fn truncate_file(file: &mut SharedFile) -> Result<rhai::INT, Box<EvalAltResult>> {
         set_file_len(file, 0)
-    }
-
-    /// Remove a file at the given path.
-    ///
-    /// Throws an exception when:
-    /// - The path points to a directory.
-    /// - The file doesn't exist.
-    /// - The user lacks permissions to remove the file.
-    #[rhai_fn(return_raw)]
-    pub fn remove_file(path: PathBuf) -> Result<(), Box<EvalAltResult>> {
-        std::fs::remove_file(path).map_err(|e| e.to_string().into())
-    }
-
-    /// Helper function for `remove_file` that takes a string instead of `PathBuf`.
-    #[rhai_fn(return_raw)]
-    pub fn remove_file_str(
-        ctx: NativeCallContext,
-        path_raw: ImmutableString,
-    ) -> Result<(), Box<EvalAltResult>> {
-        let path = ctx.call_native_fn::<PathBuf>("path", (path_raw,))?;
-        std::fs::remove_file(path).map_err(|e| e.to_string().into())
     }
 
     /// Reads from the current stream position until EOF and returns it as a string, respects the engine's `max_string_size`.

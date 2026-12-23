@@ -21,7 +21,7 @@ jobs:
       - uses: actions-rs/clippy-check@v1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          args: --features metadata
+          args: --features metadata,sandbox
   tests:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -30,6 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v3
       - name: Build
-        run: cargo build --verbose --features metadata
+        run: cargo build --verbose --features metadata,sandbox
       - name: Run tests
-        run: cargo test --verbose --features metadata
+        run: cargo test --verbose --features metadata,sandbox
