@@ -3,7 +3,7 @@
 use std::fs;
 
 use rhai::{packages::Package, Engine, Scope};
-use rhai_fs::{Access, SandboxedFilesystemPackage};
+use rhai_fs::{Access, FilesystemPackage, SandboxedFilesystemPackage};
 use tempfile::TempDir;
 
 /// Creates `secret.txt` and next to it the directory `data`, which the engine may use.
@@ -40,7 +40,7 @@ fn test_read_only() {
         r#"open_file("a.txt")"#,
         r#"open_file("a.txt", "r").write("x")"#,
         r#"open_file("a.txt", "r").truncate_file()"#,
-        r#"remove_file("a.txt")"#,
+        r#"remove_file(path("a.txt"))"#,
         r#"remove_file_str("a.txt")"#,
         r#"create_dir("new")"#,
         r#"remove_dir("sub")"#,
@@ -68,6 +68,7 @@ fn test_read_write() {
         .run(
             r#"
             create_dir("x/y");
+            create_dir("x/z/");
             open_file("x/y/new.txt").write("new");
             open_file(path("a.txt"), "a").write(" world");
             remove_dir(path("sub"));
@@ -84,9 +85,48 @@ fn test_read_write() {
     assert!(!data.join("sub").exists());
 
     engine
-        .run(r#"remove_file("a.txt"); remove_file(path("x/y/new.txt"));"#)
+        .run(r#"remove_file_str("a.txt"); remove_dir("x/z/"); remove_file(path("x/y/new.txt"));"#)
         .unwrap();
-    assert!(!data.join("a.txt").exists() && !data.join("x/y/new.txt").exists());
+    assert!(!data.join("a.txt").exists() && !data.join("x/z").exists());
+    assert!(!data.join("x/y/new.txt").exists());
+}
+
+/// Checks that every option for opening a file does the same as in `FilesystemPackage`.
+#[test]
+fn test_open_options() {
+    let (temp, sandboxed) = setup(Access::ReadWrite);
+    let mut normal = Engine::new();
+    FilesystemPackage::new().register_into_engine(&mut normal);
+    let file = temp.path().join("data/file");
+
+    let run = |engine: &Engine, path: &str, option: &str, content: Option<&str>| {
+        let _ = fs::remove_file(&file);
+        if let Some(content) = content {
+            fs::write(&file, content).unwrap();
+        }
+        let mut scope = Scope::new();
+        scope.push("path", path.to_string());
+        scope.push("option", option.to_string());
+        let script = r#"
+            let result = [];
+            let f = open_file(path, option);
+            result.push("opened");
+            try { f.write("xy"); result.push("written"); } catch {}
+            try { f.seek(0); result.push(f.read_string()); } catch {}
+            result.to_string()
+        "#;
+        let result = engine.eval_with_scope::<String>(&mut scope, script);
+        (result.ok(), fs::read_to_string(&file).ok())
+    };
+    for option in ["r", "r+", "w", "wx", "w+", "a", "ax", "a+", "ax+", "?"] {
+        for content in [None, Some("hello")] {
+            assert_eq!(
+                run(&sandboxed, "file", option, content),
+                run(&normal, file.to_str().unwrap(), option, content),
+                "{option} with {content:?}"
+            );
+        }
+    }
 }
 
 /// Checks that no function reaches `secret.txt` or `empty` in `outside`, the parent directory.
@@ -101,7 +141,6 @@ fn assert_blocked(engine: &Engine, outside: &str) {
         r#"open_file(OUTSIDE + "secret.txt", "w")"#,
         r#"open_file(OUTSIDE + "secret.txt")"#,
         r#"open_file(OUTSIDE + "new.txt")"#,
-        r#"remove_file(OUTSIDE + "secret.txt")"#,
         r#"remove_file(path(OUTSIDE) + "secret.txt")"#,
         r#"remove_file_str(OUTSIDE + "secret.txt")"#,
         r#"open_dir(OUTSIDE)"#,

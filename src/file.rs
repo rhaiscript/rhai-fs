@@ -117,6 +117,8 @@ pub mod file_path_functions {
 }
 
 /// Functions of an open file.
+///
+/// `SandboxedFilesystemPackage` has them too, so they must never take a path to open.
 #[export_module]
 pub mod file_functions {
     pub type SharedFile = Shared<Locked<File>>;

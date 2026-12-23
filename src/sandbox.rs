@@ -11,6 +11,7 @@ use crate::file::file_functions::SharedFile;
 
 /// What scripts may do inside the directory of a [`SandboxedFilesystemPackage`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Access {
     /// Read files and list directories.
     ReadOnly,
@@ -27,7 +28,8 @@ pub enum Access {
 /// and `canonicalize` a relative path, so scripts do not learn where the directory is.
 ///
 /// Do not register this package and `FilesystemPackage` in the same engine, because scripts could
-/// then reach the functions without a limit.
+/// then reach the functions without a limit. It also cannot be the base of a package made with
+/// `def_package!`, which would then have none of these functions.
 ///
 /// # Example
 ///
@@ -148,9 +150,10 @@ fn register(module: &mut Module, dir: &Shared<Dir>, access: Access) {
     path_fn!("open_file", |dir, path, options: ImmutableString| {
         open_file(&dir, access, path, &options)
     });
-    path_fn!("remove_file", |dir, path| {
+    let d = dir.clone();
+    module.set_native_fn("remove_file", move |path: PathBuf| {
         check_write(access)?;
-        raise(dir.remove_file(path))
+        raise(d.remove_file(path))
     });
     let d = dir.clone();
     module.set_native_fn("remove_file_str", move |path: ImmutableString| {
@@ -163,7 +166,8 @@ fn register(module: &mut Module, dir: &Shared<Dir>, access: Access) {
     });
     path_fn!("remove_dir", |dir, path| {
         check_write(access)?;
-        raise(dir.remove_dir(path))
+        // Without the trailing slash of `sub/`, which `cap-std` does not accept here.
+        raise(dir.remove_dir(path.components().as_path()))
     });
     path_fn!("open_dir", |dir, path| open_dir(&dir, path));
 

@@ -1,6 +1,8 @@
 use rhai::plugin::*;
 
 /// Functions that only look at the path itself.
+///
+/// `SandboxedFilesystemPackage` has them too, so they must never access the filesystem.
 #[export_module]
 #[allow(clippy::ptr_arg)]
 pub mod path_functions {

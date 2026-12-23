@@ -30,6 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v3
       - name: Build
-        run: cargo build --verbose --features metadata,sandbox
+        run: cargo build --verbose --features metadata
       - name: Run tests
         run: cargo test --verbose --features metadata,sandbox
