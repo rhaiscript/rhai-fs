@@ -28,12 +28,13 @@ fn test_read_only() {
         r#"open_file("a.txt", "r").read_string() == "hello""#,
         r#"open_file(path("sub") + "../a.txt", "r").read_string() == "hello""#,
         r#"path("a.txt").exists && path("a.txt").is_file && !path("a.txt").is_dir"#,
-        r#"path("sub").is_dir && !path("sub").is_symlink && !path("missing").exists"#,
+        r#"path("sub").is_dir && !path("sub").is_file && !path("sub").is_symlink"#,
+        r#"!path("missing").exists"#,
         r#"path("sub/../a.txt").canonicalize().to_string() == "a.txt""#,
         r#"open_dir("sub").len == 0 && open_dir(cwd()).len == 2"#,
         r#"open_dir(cwd()).all(|p| p.exists)"#,
     ] {
-        assert!(engine.eval::<bool>(script).unwrap(), "{script}");
+        assert!(engine.eval::<bool>(script).expect(script), "{script}");
     }
 
     for script in [
@@ -50,7 +51,7 @@ fn test_read_only() {
     for option in ["r+", "w", "wx", "w+", "a", "ax", "a+", "ax+"] {
         for name in ["a.txt", "new.txt"] {
             let script = format!(r#"open_file("{name}", "{option}")"#);
-            let error = engine.run(&script).unwrap_err().to_string();
+            let error = engine.run(&script).expect_err(&script).to_string();
             assert!(error.contains("read-only"), "{script}: {error}");
         }
     }
@@ -83,6 +84,17 @@ fn test_read_write() {
         "hello world"
     );
     assert!(!data.join("sub").exists());
+    assert!(engine
+        .eval::<bool>(r#"open_dir("x").len == 2 && open_dir("x").all(|p| p.is_dir)"#)
+        .unwrap());
+
+    assert!(engine.run(r#"remove_dir("x")"#).is_err(), "not empty");
+    // A `:` is a normal character of a file name, but not on Windows.
+    let result = engine.run(r#"open_file("12:30.log")"#);
+    assert_eq!(result.is_ok(), cfg!(not(windows)), "{result:?}");
+    let script = r#"let deep = ""; deep.pad(2 * 257, "a/"); create_dir(deep)"#;
+    let error = engine.run(script).expect_err(script).to_string();
+    assert!(error.contains("too many parts"), "{error}");
 
     engine
         .run(r#"remove_file_str("a.txt"); remove_dir("x/z/"); remove_file(path("x/y/new.txt"));"#)
@@ -91,7 +103,8 @@ fn test_read_write() {
     assert!(!data.join("x/y/new.txt").exists());
 }
 
-/// Checks that every option for opening a file does the same as in `FilesystemPackage`.
+/// Checks that every option for opening a file, and none (`""`), does the same as in
+/// `FilesystemPackage`.
 #[test]
 fn test_open_options() {
     let (temp, sandboxed) = setup(Access::ReadWrite);
@@ -109,7 +122,7 @@ fn test_open_options() {
         scope.push("option", option.to_string());
         let script = r#"
             let result = [];
-            let f = open_file(path, option);
+            let f = if option == "" { open_file(path) } else { open_file(path, option) };
             result.push("opened");
             try { f.write("xy"); result.push("written"); } catch {}
             try { f.seek(0); result.push(f.read_string()); } catch {}
@@ -118,12 +131,12 @@ fn test_open_options() {
         let result = engine.eval_with_scope::<String>(&mut scope, script);
         (result.ok(), fs::read_to_string(&file).ok())
     };
-    for option in ["r", "r+", "w", "wx", "w+", "a", "ax", "a+", "ax+", "?"] {
+    for option in ["", "r", "r+", "w", "wx", "w+", "a", "ax", "a+", "ax+", "?"] {
         for content in [None, Some("hello")] {
             assert_eq!(
                 run(&sandboxed, "file", option, content),
                 run(&normal, file.to_str().unwrap(), option, content),
-                "{option} with {content:?}"
+                "{option:?} with {content:?}"
             );
         }
     }
@@ -150,7 +163,7 @@ fn assert_blocked(engine: &Engine, outside: &str) {
     ] {
         let error = engine
             .run_with_scope(&mut scope.clone(), script)
-            .expect_err(script)
+            .expect_err(&format!("{script} with {outside}"))
             .to_string();
         assert!(
             error.contains("outside of the filesystem"),
@@ -178,6 +191,8 @@ fn test_outside_is_blocked() {
         symlink("secret.txt", temp.path().join("link")).unwrap();
         symlink("..", temp.path().join("data/parent")).unwrap();
         symlink(temp.path(), temp.path().join("data/absolute")).unwrap();
+        symlink("../secret.txt", temp.path().join("data/secret")).unwrap();
+        symlink("../new.txt", temp.path().join("data/dangling")).unwrap();
     }
 
     assert_blocked(&engine, "..");
@@ -185,6 +200,24 @@ fn test_outside_is_blocked() {
     #[cfg(unix)]
     for link in ["parent", "absolute"] {
         assert_blocked(&engine, link);
+    }
+    // Links to a file as the last part of the path.
+    #[cfg(unix)]
+    {
+        for script in [
+            r#"open_file("secret", "r")"#,
+            r#"open_file("dangling")"#,
+            r#"path("secret").canonicalize()"#,
+        ] {
+            let error = engine.run(script).expect_err(script).to_string();
+            assert!(
+                error.contains("outside of the filesystem"),
+                "{script}: {error}"
+            );
+        }
+        assert!(!engine.eval::<bool>(r#"path("secret").exists"#).unwrap());
+        // This removes only the link.
+        engine.run(r#"remove_file_str("secret")"#).unwrap();
     }
 
     let secret = fs::read_to_string(temp.path().join("secret.txt")).unwrap();
@@ -201,7 +234,7 @@ fn test_symlink_inside() {
 
     assert!(engine
         .eval::<bool>(
-            r#"path("link").is_symlink && open_file("link", "r").read_string() == "hello""#
+            r#"path("link").is_symlink && path("link").is_file && open_file("link", "r").read_string() == "hello""#
         )
         .unwrap());
 }
@@ -223,4 +256,22 @@ fn test_namespace() {
 fn test_missing_directory() {
     let temp = tempfile::tempdir().unwrap();
     assert!(SandboxedFilesystemPackage::new(temp.path().join("x"), Access::ReadOnly).is_err());
+}
+
+/// Checks that both packages have the same functions with the same number of overloads.
+#[cfg(feature = "metadata")]
+#[test]
+fn test_same_functions() {
+    let (_temp, sandboxed) = setup(Access::ReadWrite);
+    let mut normal = Engine::new();
+    FilesystemPackage::new().register_into_engine(&mut normal);
+
+    let names = |engine: &Engine| {
+        let signatures = engine.gen_fn_signatures(false);
+        let names = signatures.iter().map(|s| s.split('(').next().unwrap());
+        let mut names: Vec<_> = names.map(String::from).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&sandboxed), names(&normal));
 }

@@ -33,3 +33,5 @@ jobs:
         run: cargo build --verbose --features metadata
       - name: Run tests
         run: cargo test --verbose --features metadata,sandbox
+      - name: Run tests with sync
+        run: cargo test --verbose --features sandbox,sync

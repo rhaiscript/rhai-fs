@@ -6,7 +6,6 @@ use std::fmt::Display;
 use std::fs::{File, OpenOptions};
 use std::io::prelude::*;
 use std::ops::DerefMut;
-use std::path::PathBuf;
 
 fn convert_to_int(
     val: impl TryInto<rhai::INT> + Copy + Display,
@@ -28,6 +27,7 @@ fn borrow_mut(file: &Shared<Locked<File>>) -> impl DerefMut<Target = File> + '_ 
 #[export_module]
 pub mod file_path_functions {
     use super::file_functions::SharedFile;
+    use std::path::PathBuf;
 
     /// Creates or opens a file for reading and writing.
     #[rhai_fn(return_raw)]

@@ -57,10 +57,13 @@ fn main() -> Result<(), Box<EvalAltResult>> {
 `SandboxedFilesystemPackage` offers the same functions for a single directory:
 
 ```rust,ignore
+use rhai::module_resolvers::DummyModuleResolver;
 use rhai_fs::{Access, SandboxedFilesystemPackage};
 
-let package = SandboxedFilesystemPackage::new("./data", Access::ReadOnly)?;
+let package = SandboxedFilesystemPackage::new("./data", Access::ReadOnly).unwrap();
 package.register_into_engine(&mut engine);
+// Without this, scripts could `import` `.rhai` files from anywhere.
+engine.set_module_resolver(DummyModuleResolver::new());
 ```
 
 Paths are relative to that directory. Paths that lead out of it through `..` or a symbolic link
@@ -68,7 +71,8 @@ raise an error, and so do all absolute paths. [`cap-std`](https://crates.io/crat
 this while opening the file.
 Use `Access::ReadWrite` to let scripts change files as well.
 
-Do not register both packages in one engine, or scripts may get past the limit.
+Register only one filesystem package per engine. Next to `FilesystemPackage`, scripts may get past
+the limit.
 
 ## Features
 

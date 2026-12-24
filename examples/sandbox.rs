@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use rhai::{packages::Package, Engine};
+use rhai::{module_resolvers::DummyModuleResolver, packages::Package, Engine};
 use rhai_fs::{Access, SandboxedFilesystemPackage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,6 +12,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/sandbox");
     let package = SandboxedFilesystemPackage::new(dir, Access::ReadOnly)?;
     package.register_into_engine(&mut engine);
+    // Without this, scripts could `import` `.rhai` files from anywhere.
+    engine.set_module_resolver(DummyModuleResolver::new());
 
     engine.run(
         r#"

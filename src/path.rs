@@ -88,7 +88,7 @@ pub mod path_lookup_functions {
         path.is_file()
     }
 
-    /// Returns true if the Path is relative, i.e., not absolute.
+    /// Returns true if the path exists on disk and is pointing at a symbolic link.
     #[rhai_fn(global, pure, get = "is_symlink")]
     pub fn is_symlink(path: &mut PathBuf) -> bool {
         path.is_symlink()

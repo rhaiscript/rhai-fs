@@ -5,7 +5,8 @@
 //!
 //! ## API
 //!
-//! The following functions are defined in this package:
+//! `FilesystemPackage` defines the following functions. The page of `SandboxedFilesystemPackage` says
+//! where that package differs.
 //!
 #![doc = include_str!(concat!(env!("OUT_DIR"), "/rhai-fs-docs.md"))]
 #![doc = include_str!("../docs/highlight.html")]

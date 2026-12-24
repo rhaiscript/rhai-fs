@@ -19,6 +19,7 @@ sandbox = ["dep:cap-std"]    # package limited to one directory
 
 [dependencies]
 rhai = { version = "1.9.0" }
+# Before 3.4.6 and 4.0.3, `link/` could lead out of the directory on systems without `openat2`.
 cap-std = { version = "3.4.6", optional = true }
 
 [dev-dependencies]
