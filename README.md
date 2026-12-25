@@ -51,6 +51,29 @@ fn main() -> Result<(), Box<EvalAltResult>> {
 }
 ```
 
+### Limit scripts to one directory
+
+`FilesystemPackage` can reach every file that the host process can. With the `sandbox` feature,
+`SandboxedFilesystemPackage` offers the same functions for a single directory:
+
+```rust,ignore
+use rhai::module_resolvers::DummyModuleResolver;
+use rhai_fs::{Access, SandboxedFilesystemPackage};
+
+let package = SandboxedFilesystemPackage::new("./data", Access::ReadOnly).unwrap();
+package.register_into_engine(&mut engine);
+// Without this, scripts could `import` `.rhai` files from anywhere.
+engine.set_module_resolver(DummyModuleResolver::new());
+```
+
+Paths are relative to that directory. Paths that lead out of it through `..` or a symbolic link
+raise an error, and so do all absolute paths. [`cap-std`](https://crates.io/crates/cap-std) checks
+this while opening the file.
+Use `Access::ReadWrite` to let scripts change files as well.
+
+Register only one filesystem package per engine. Next to `FilesystemPackage`, scripts may get past
+the limit.
+
 ## Features
 
 |  Feature   | Default  | Description                                          |
@@ -58,5 +81,6 @@ fn main() -> Result<(), Box<EvalAltResult>> {
 | `no_index` | disabled | Enables support for `no_index` builds of [Rhai]      |
 |   `sync`   | disabled | Enables support for `sync` builds of [Rhai]          |
 | `metadata` | disabled | Enables support for generating package documentation |
+| `sandbox`  | disabled | Enables `SandboxedFilesystemPackage`                 |
 
 [Rhai]: https://rhai.rs

@@ -127,7 +127,17 @@ mod doc_gen {
         let mut engine = Engine::new();
         let mut fs_module = Module::new();
         combine_with_exported_module!(&mut fs_module, "rhai_fs_path", pkg::path_functions);
+        combine_with_exported_module!(
+            &mut fs_module,
+            "rhai_fs_path_lookup",
+            pkg::path_lookup_functions
+        );
         combine_with_exported_module!(&mut fs_module, "rhai_file_path", pkg::file_functions);
+        combine_with_exported_module!(
+            &mut fs_module,
+            "rhai_fs_file_path",
+            pkg::file_path_functions
+        );
         combine_with_exported_module!(&mut fs_module, "rhai_dir_path", pkg::dir_functions);
         engine.register_global_module(fs_module.into());
 

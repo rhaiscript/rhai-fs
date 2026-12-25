@@ -1,43 +1,30 @@
 //! A sandboxed filesystem example.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use rhai::{packages::Package, Engine, EvalAltResult};
-use rhai_fs::FilesystemPackage;
+use rhai::{module_resolvers::DummyModuleResolver, packages::Package, Engine};
+use rhai_fs::{Access, SandboxedFilesystemPackage};
 
-fn main() -> Result<(), Box<EvalAltResult>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = Engine::new();
 
-    // Register our filesystem package.
-    let package = FilesystemPackage::new();
+    // Scripts can only read what is inside `examples/sandbox`.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/sandbox");
+    let package = SandboxedFilesystemPackage::new(dir, Access::ReadOnly)?;
     package.register_into_engine(&mut engine);
-
-    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples")).unwrap();
-
-    engine.register_fn("path", sandboxed_path);
+    // Without this, scripts could `import` `.rhai` files from anywhere.
+    engine.set_module_resolver(DummyModuleResolver::new());
 
     engine.run(
         r#"
-    let abs_file = open_file(path("F:\\source\\rhai-fs\\examples\\sandbox\\hello.txt")); 
-    print("absolute: " + abs_file.read_string());
-    let rel_file = open_file(path("hello.txt")); 
-    print("relative: " + rel_file.read_string());"#,
+    print("inside: " + open_file("hello.txt", "r").read_string());
+
+    try {
+        open_file("../hello.txt", "r");
+    } catch (err) {
+        print("outside: " + err);
+    }"#,
     )?;
 
     Ok(())
-}
-
-fn sandboxed_path(str_path: &str) -> Result<PathBuf, Box<EvalAltResult>> {
-    let root_path = PathBuf::from("sandbox").canonicalize().unwrap();
-    let mut path = PathBuf::from(str_path);
-
-    if path.is_relative() {
-        path = root_path.join(path);
-    }
-
-    match path.canonicalize() {
-        Ok(p) => p.starts_with(root_path).then(|| path),
-        Err(e) => return Err(e.to_string().into()),
-    }
-    .ok_or_else(|| "Path out of bounds".into())
 }
